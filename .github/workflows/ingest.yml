@@ -1,0 +1,46 @@
+name: Ingest arXiv papers
+# Runs the ingestion job in GitHub's cloud. Add EMBED_API_KEY, QDRANT_URL and QDRANT_API_KEY as repository secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      categories:
+        description: "Comma-separated arXiv categories (blank = cs.CL,cs.IR,cs.AI,cs.LG)"
+        required: false
+      terms:
+        description: "Optional search terms, e.g. retrieval augmented generation"
+        required: false
+      per_category:
+        description: "Newest N papers per category"
+        required: false
+        default: "250"
+  schedule:
+    - cron: "0 4 * * 2"   # weekly
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    env:
+      EMBED_API_KEY: ${{ secrets.EMBED_API_KEY }}
+      QDRANT_URL: ${{ secrets.QDRANT_URL }}
+      QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+      EMBED_BASE_URL: ${{ vars.EMBED_BASE_URL || 'https://api.voyageai.com/v1' }}
+      EMBED_MODEL: ${{ vars.EMBED_MODEL || 'voyage-3.5-lite' }}
+      EMBED_DIM: ${{ vars.EMBED_DIM || '1024' }}
+      VECTOR_STORE: qdrant
+      COLLECTION: arxiv_papers
+      CATEGORIES: ${{ github.event.inputs.categories }}
+      TERMS: ${{ github.event.inputs.terms }}
+      PER_CATEGORY: ${{ github.event.inputs.per_category || '100' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Ingest
+        run: |
+          case "$PER_CATEGORY" in (*[!0-9]*|'') echo "per_category must be a number"; exit 1;; esac
+          args=(--per-category "$PER_CATEGORY")
+          if [ -n "$CATEGORIES" ]; then args+=(--categories "$CATEGORIES"); fi
+          if [ -n "$TERMS" ]; then args+=(--terms "$TERMS"); fi
+          python -m app.ingest "${args[@]}"
