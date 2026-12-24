@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PaperPilot: ask recent arXiv papers</title>
+  <meta name="description" content="Ask a research question and get a short answer from recent arXiv papers, with a link to every paper it uses.">
+  <meta name="theme-color" content="#6d28d9">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/atkinson-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body data-app="paperpilot" data-unit="arXiv papers">
+  <header class="field">
+    <div class="bar">
+      <h1><a href="/">PaperPilot</a></h1>
+      <p id="stats"></p>
+      <details id="apps" hidden>
+        <summary>More apps</summary>
+        <ul></ul>
+      </details>
+    </div>
+    <form id="ask">
+      <label for="question">Ask what recent AI and language research has found</label>
+      <textarea id="question" name="question" rows="1" minlength="3" maxlength="1000" required
+        enterkeyhint="send" placeholder="Type your question"></textarea>
+      <div class="controls">
+        <label class="pick" hidden>Category <select name="category"><option value="">Any category</option></select></label>
+        <label class="pick" hidden>Year <select name="year"><option value="">Any year</option></select></label>
+        <button id="submit">Ask</button>
+      </div>
+    </form>
+    <div class="progress" hidden></div>
+  </header>
+
+  <main>
+    <noscript><p class="notice">This page needs JavaScript to send your question.</p></noscript>
+    <section id="start">
+      <h2>Questions to try</h2>
+      <ul class="examples">
+        <li><button type="button">What are recent approaches to reducing hallucinations in retrieval-augmented generation?</button></li>
+        <li><button type="button">How are people evaluating RAG systems without human labels?</button></li>
+        <li><button type="button">Compare recent methods for long-context retrieval versus chunking.</button></li>
+        <li><button type="button">What is new in efficient fine-tuning of small language models?</button></li>
+      </ul>
+    </section>
+    <div id="result" hidden>
+      <article aria-labelledby="status">
+        <p id="status" role="status"></p>
+        <div id="answer" class="prose"></div>
+        <div id="tables"></div>
+        <div id="notice" class="notice" role="alert" hidden></div>
+        <button id="copy" type="button" class="quiet" hidden>Copy answer</button>
+      </article>
+      <aside id="sources" aria-label="Sources" hidden>
+        <h2>Sources</h2>
+        <ol id="cited"></ol>
+        <details id="uncited" hidden>
+          <summary></summary>
+          <ol></ol>
+        </details>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    <p>Covers papers from the last six months in computation and language, information retrieval, artificial intelligence and machine learning whose abstracts mention retrieval-augmented generation, dense retrieval, reranking, long context, hallucination, AI judges, small language models or efficient fine-tuning. New papers are added every Tuesday.</p>
+    <p>Metadata from the <a href="https://info.arxiv.org/help/api/index.html">arXiv API</a> (CC0). Thank you to arXiv for use of its open access interoperability. Not affiliated with or endorsed by arXiv.</p>
+    <p>Answers are written by AI from abstracts only and can be wrong. Check the linked source before you rely on one.</p>
+  </footer>
+</body>
+</html>
