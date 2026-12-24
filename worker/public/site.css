@@ -1,0 +1,3 @@
+/* PaperPilot's colours. Everything else is in styles.css, which all five apps share. */
+:root { --field: #6d28d9; --on-field: #fff; --accent: #6d28d9; --mark: #ebe2fd; }
+@media (prefers-color-scheme: dark) { :root { --field: #5b21b6; --accent: #c9b1ff; --mark: #43307a; } }

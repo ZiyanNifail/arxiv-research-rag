@@ -1,119 +1,100 @@
-# PaperPilot: a research assistant over recent arXiv papers
+# PaperPilot: ask recent arXiv papers
 
-Ask a research question and get a short, cited literature review drawn from the newest arXiv papers in AI, NLP and information retrieval. Built for R&D teams, analysts and founders who need to know "what's the state of the art on X?" without reading 200 abstracts.
+Ask a research question and get a short, cited answer drawn from recent arXiv abstracts, with a link to every paper it uses.
 
-> "How are people evaluating RAG systems without human labels?" → a grouped summary of the relevant papers, each with its key idea, authors and year, linked to its arXiv page.
+**Live:** https://paperpilot.ziyannifail1011.workers.dev
 
-![stack](https://img.shields.io/badge/FastAPI-Claude-7c3aed) ![stack](https://img.shields.io/badge/Qdrant-Cloud-dc244c) ![license](https://img.shields.io/badge/license-MIT-blue)
-
-## What it shows
-
-| Technique | Where |
-|---|---|
-| **Multi-query retrieval**: Claude rewrites the question into three search queries in the vocabulary papers use, and results from all of them are pooled | `app/engine.py` → `ResearchEngine.expand` |
-| **Maximal Marginal Relevance (MMR) re-ranking** over the pooled candidates, so the answer draws on several distinct papers instead of near-duplicates | `app/engine.py` → `mmr` |
-| **Polite API client**: a rate limiter keeps calls at least 3 seconds apart, as the arXiv API terms ask | `app/sources.py` → `RateLimitedClient` |
-| **Contextual chunks**: each abstract is prefixed with title, authors, date and categories | `app/sources.py` → `chunk_paper` |
-| **Metadata filters** by arXiv category and year (Qdrant payload indexes) | `app/store.py` |
-| **Grounded, streamed answers** with numbered citations and a prompt-injection guard | `app/rag.py`, `POST /api/ask/stream` |
-
-## Architecture
-
-```mermaid
-flowchart LR
-    subgraph Ingestion [GitHub Actions, weekly]
-        A[arXiv API<br/>1 request / 3 s] --> B[Abstract chunker]
-        B --> C[Embeddings API<br/>Voyage / OpenAI / Gemini]
-        C --> D[(Qdrant Cloud)]
-    end
-    subgraph Serving [Render web service]
-        U[Browser UI] --> F[FastAPI]
-        F --> Q[Claude: rewrite into 3 queries]
-        Q -->|search each query| D
-        D --> M[Pool + MMR re-rank]
-        M -->|sources + question| G[Claude]
-        G -->|cited answer, streamed| U
-    end
-```
-
-## Tech stack
-
-Python 3.12 · FastAPI · Anthropic Claude (`claude-sonnet-5-5`, configurable) · Voyage AI embeddings (or OpenAI / Gemini) · Qdrant Cloud · Docker · Render · GitHub Actions · pytest
-
-## Data source and licence
-
-- **arXiv API** (`https://export.arxiv.org/api/query`), no key needed. Only metadata is indexed: title, authors, abstract, categories and dates. Full-text PDFs are not stored; every answer links to the paper's arXiv page.
-- arXiv releases this metadata under **CC0 1.0**. Following the [API terms of use](https://info.arxiv.org/help/api/tou.html), the ingester makes at most one request every three seconds, and this project is not affiliated with or endorsed by arXiv.
-- Thank you to arXiv for use of its open access interoperability.
-
-## Deploy it (all cloud, free tiers)
-
-1. **Vector database**: create a free cluster on [Qdrant Cloud](https://cloud.qdrant.io) and copy its URL and API key. The app creates the collection and payload indexes on first run.
-2. **Keys**: get an [Anthropic API key](https://console.anthropic.com) and a [Voyage AI](https://www.voyageai.com) key (or use OpenAI / Gemini embeddings, see `.env.example`).
-3. **Index papers**: in your GitHub repo add secrets `EMBED_API_KEY`, `QDRANT_URL` and `QDRANT_API_KEY`, then run **Actions → Ingest arXiv papers → Run workflow**. The default 250 newest papers in each of four categories takes about a minute of API time.
-4. **Serve**: on [Render](https://render.com) choose *New → Blueprint*, pick this repo (it reads `render.yaml`), and fill in `ANTHROPIC_API_KEY`, `EMBED_API_KEY`, `QDRANT_URL` and `QDRANT_API_KEY`.
-5. Open the Render URL and ask away.
-
-The same Docker image also runs on Railway, Fly.io, Google Cloud Run or Azure Container Apps. Prefer Postgres? Set `VECTOR_STORE=pgvector` and `DATABASE_URL`.
-
-## Run locally (optional)
-
-```bash
-cp .env.example .env          # fill in keys
-pip install -r requirements.txt
-python -m app.ingest --categories cs.CL,cs.IR --terms "retrieval augmented generation" --per-category 100
-uvicorn app.main:app --reload # http://localhost:8000
-```
-
-No keys yet? `EMBED_PROVIDER=hash LLM_PROVIDER=echo VECTOR_STORE=memory` runs the whole pipeline offline (query rewriting is skipped in that mode).
-
-## API
-
-| Method | Path | Body | Returns |
-|---|---|---|---|
-| `POST` | `/api/ask` | `{"question": "...", "filters": {"category": "cs.IR", "year": "2026"}}` | `{"answer", "sources": [...]}` |
-| `POST` | `/api/ask/stream` | same | SSE events: `sources`, `token`, `done` |
-| `GET` | `/api/options/category` · `/year` | | filter values |
-| `GET` | `/api/categories` | | names for common category codes |
-| `GET` | `/api/stats` | | number of indexed papers |
-| `GET` | `/docs` | | interactive OpenAPI docs |
-
-## Example questions
+Questions to try:
 
 - What are recent approaches to reducing hallucinations in retrieval-augmented generation?
 - How are people evaluating RAG systems without human labels?
 - Compare recent methods for long-context retrieval versus chunking.
 - What is new in efficient fine-tuning of small language models?
 
-## Configuration
+## What it covers
 
-All settings are environment variables; see [`.env.example`](.env.example). Key ones: `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `MULTI_QUERY`, `EMBED_BASE_URL`, `EMBED_MODEL`, `EMBED_DIM`, `VECTOR_STORE`, `QDRANT_URL`, `TOP_K`, `RATE_LIMIT_PER_MINUTE`. Turning `MULTI_QUERY` off saves one short Claude call per question.
+The index holds papers submitted in the last six months that arXiv lists under computation and language (cs.CL), information retrieval (cs.IR), artificial intelligence (cs.AI) or machine learning (cs.LG), and whose abstract mentions one of these topics:
+
+- retrieval-augmented generation, dense retrieval or reranking
+- long context
+- hallucination in language models
+- LLM as a judge, LLM judges
+- small language models, parameter-efficient fine-tuning, or LoRA for language models
+
+The four categories together get about 2,750 papers a week, far more than a free database and a free embedding allowance can hold. The topics match about 200 of them. The index never holds more than the newest 6,000, plus any papers added by a one-off run. Papers that pass six months drop out at the next weekly update. To change the coverage, edit `TOPICS` and `CATEGORIES` in `app/sources.py` and `WINDOW` and `MAX_PAPERS` in `app/ingest.py`.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph weekly [GitHub Actions, weekly, Python]
+        A[arXiv API] --> B[One passage per abstract] --> C[Embed with bge-m3]
+    end
+    C --> D[(Postgres with pgvector)]
+    subgraph worker [Cloudflare Worker, TypeScript]
+        U[Page] --> Q[Write up to three more searches] --> W[Embed them together] --> S[One SQL search] --> M[Hosted language model] --> U
+    end
+    S <--> D
+```
+
+- **Several searches per question.** Papers rarely describe themselves in the words of a question, so a language model writes up to three extra search queries. They are checked before use. If that step fails or takes more than five seconds, the search goes ahead with the question alone.
+- **Varied results.** The SQL function `arxiv_papers_search` finds up to 40 candidates over all the queries, keeps each paper's best similarity, and picks eight by maximal marginal relevance, so that near-copies of one idea do not fill the list. Papers too far from the question are left out. If nothing is left, the page says so and no answer is written.
+- **Categories.** The filter matches any category a paper is listed under, not only its first.
+- **Weekly update.** Every run reads the whole six-month window again, in pages of 500 with at least three seconds between requests. About 5% of the papers are listed more than two weeks after their submission date, so reading only the newest ones would miss them. Papers that have not changed are not embedded or written again. An empty page from arXiv is tried again, and then fails the run.
+- **Answers** come from a low-cost hosted model on Cloudflare Workers AI and are streamed. It is told to use only the abstracts found and to cite each one.
+
+## Data source and licence
+
+- [arXiv API](https://info.arxiv.org/help/api/index.html), no key needed. Only metadata is indexed: title, authors, abstract, categories and submission date. Full papers are not stored; every source links to its arXiv page.
+- arXiv releases this metadata under CC0 1.0. Following the [API terms of use](https://info.arxiv.org/help/api/tou.html), ingestion makes at most one request every three seconds over one connection.
+- Thank you to arXiv for use of its open access interoperability. This project is not affiliated with or endorsed by arXiv.
+
+## Set it up yourself
+
+You need a [Supabase](https://supabase.com) project, a [Cloudflare](https://dash.cloudflare.com) account and Node 24.
+
+1. **Database.** Run `db/schema.sql` in the Supabase SQL editor. It creates the table, the read functions the site uses, and a role named `rag_ingest` that can write to this table only. Give that role a login and a password of your own:
+   `alter role rag_ingest login password '...';`
+2. **Index.** Add these repository secrets on GitHub, then run the workflow "Update the index" from the Actions tab. It also runs every Tuesday at 04:00 UTC. The first run is the long one. If it stops halfway, run it again: finished papers are kept. GitHub pauses scheduled workflows in a public repository after 60 days without a commit; the Actions tab then shows a button to turn them on again.
+   - `DATABASE_URL`: the session pooler connection string (port 5432) for `rag_ingest`, in the form `postgresql://rag_ingest.<project-ref>:<password>@<pooler host>:5432/postgres`
+   - `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`: the token needs the "Workers AI: Read" permission
+3. **Site.** Put your project's address in `SUPABASE_URL` in `worker/wrangler.jsonc`, then:
+
+   ```bash
+   cd worker
+   npm ci
+   npx wrangler secret put SUPABASE_KEY   # the publishable key, not the secret one
+   npm run deploy
+   ```
+
+To run it on your own machine, copy `.env.example` to `.env` for ingestion and `worker/.dev.vars.example` to `worker/.dev.vars` for the site:
+
+```bash
+pip install -r requirements.txt
+python -m app.ingest --limit 200   # a quick trial with the newest 200 papers
+cd worker && npm run dev           # uses your Cloudflare account for the models
+```
+
+Runs with `--limit`, `--categories` or `--terms` only add papers, at most 1,000. The next normal run removes the ones that do not belong to the coverage above.
 
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt
-pytest -q                     # offline: mocked arXiv feed, in-memory Qdrant
+pip install -r requirements-dev.txt && pytest -q
+cd worker && npm ci && npm run check && npm test
 ```
 
-## Project layout
+Both run offline. The Worker tests apply `db/schema.sql` to an in-memory Postgres and search it. Set `TEST_DATABASE_URL` to an empty Postgres with pgvector to test the Python storage code against a real one, as CI does.
 
-```
-app/
-  sources.py     arXiv client (rate-limited) + Atom parser + chunker
-  engine.py      multi-query expansion + MMR re-ranking
-  rag.py         prompt, citations, streaming
-  store.py       Qdrant / pgvector / in-memory adapters
-  embeddings.py  OpenAI-compatible embeddings client
-  llm.py         Claude client (Anthropic SDK)
-  web.py, main.py, static/index.html
-tests/
-```
+## Limits
 
-## Limitations
+- Answers rest on abstracts only, so details that appear only in the body of a paper are missing.
+- arXiv preprints are not peer reviewed.
+- Answers are written by a small language model and can be wrong or leave something out. Read the linked paper before relying on one.
+- Eight papers are used per question. An answer is a sample of recent work, not a complete review.
+- Work outside the topics, categories and six months above is not in the index.
+- Maths in abstracts is written in LaTeX. The model is asked to rewrite it as plain text, but the excerpts under the sources show it as it is.
 
-Answers are based on abstracts only, so they can't report details that appear only in a paper's body. Preprints on arXiv are not peer reviewed.
+## Licence
 
-## License
-
-MIT for the code. arXiv metadata is CC0.
+MIT for the code. The fonts in `worker/public/fonts` have their own licence, included there. arXiv metadata is CC0.
