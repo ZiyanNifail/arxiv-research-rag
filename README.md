@@ -42,6 +42,7 @@ flowchart LR
 - **Categories.** The filter matches any category a paper is listed under, not only its first.
 - **Weekly update.** Every run reads the whole six-month window again, in pages of 500 with at least three seconds between requests. About 5% of the papers are listed more than two weeks after their submission date, so reading only the newest ones would miss them. Papers that have not changed are not embedded or written again. An empty page from arXiv is tried again, and then fails the run.
 - **Answers** come from a low-cost hosted model on Cloudflare Workers AI and are streamed. It is told to use only the abstracts found and to cite each one.
+- **Highlights show what a citation covers.** The page marks the words from the start of the sentence, or from the citation before, up to each citation, in the colour of its paper.
 
 ## Data source and licence
 
