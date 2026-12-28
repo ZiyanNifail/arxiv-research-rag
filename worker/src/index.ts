@@ -14,6 +14,7 @@ export const spec: AppSpec = {
 You only see abstracts of recent arXiv preprints. If the question needs details from the full papers, say so. Do not claim that your sources are all the work on a topic.
 Write maths in plain text or Unicode, such as x < ∞ or O(n log n). Never copy LaTeX commands or dollar signs from a source, because the reader would see the raw code.`,
   filters: ["category", "year"],
+  daily: { name: "paperpilot", visitor: 15, site: 80 },
   async retrieve(env, question, filters) {
     const vectors = await embedTexts(env, await searchQueries(env, question));
     // The floor is applied in SQL, so that a paper below it never takes a place in the varied list.
