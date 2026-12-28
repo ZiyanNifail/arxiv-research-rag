@@ -5,19 +5,17 @@ import { review } from "../public/review.js";
 const flat = (nodes: any[]): string => nodes.map((n) => (n.type === "cite" ? `[${n.ids}]` : n.type === "claim" ? `{${n.id}:${flat(n.inline)}}` : n.value ?? flat(n.inline))).join("");
 const marked = (markdown: string) => flat((review(parse(markdown))[0] as any).inline);
 
-describe("claims", () => {
-  it("covers the sentence in front of a citation, not the one before it", () => {
-    expect(marked("Two papers do. Castle et al. (2026) pool **outputs** [1]. Another scores tokens [2].")).toBe(
-      "Two papers do. {1:Castle et al. (2026) pool outputs} [1]. {2:Another scores tokens} [2].");
+describe("titles", () => {
+  it("marks only the bold title of a point, in the colour of the first paper it cites", () => {
+    expect(marked("**LLM-as-a-judge**: scores agree [2]. Others differ [4].")).toBe("{2:LLM-as-a-judge}: scores agree [2]. Others differ [4].");
   });
 
-  it("splits a sentence with several citations and takes a run as one", () => {
-    expect(marked("It cuts cost [3], and latency [4][5] too.")).toBe("{3:It cuts cost} [3], {4:and latency} [4][5] too.");
-  });
-
-  it("works when the citation follows the full stop, and leaves uncited text alone", () => {
-    expect(marked("Agents verify answers. [5] More work is needed.")).toBe("{5:Agents verify answers.} [5] More work is needed.");
-    expect(marked("Nothing is cited here. Really.")).toBe("Nothing is cited here. Really.");
+  it("leaves everything else plain", () => {
+    for (const text of ["Castle et al. pool outputs [1].", "They pool **outputs** well [1].", "**A title**: without a paper."]) {
+      expect(marked(text)).toBe(text.replaceAll("**", ""));
+    }
+    const sentence = "This whole sentence is bold, and it goes on for far too long to be the title of anything";
+    expect(marked(`**${sentence}** [1].`)).toBe(`${sentence} [1].`);
   });
 });
 
@@ -33,8 +31,9 @@ describe("the review", () => {
     expect(flat((review(parse("## 2026 papers")) as any)[0].inline)).toBe("2026 papers");
   });
 
-  it("marks claims inside lists", () => {
-    const [list]: any = review(parse("- **HAT-RAG:** uses agents [5]"));
-    expect(flat(list.items[0][0].inline)).toBe("{5:HAT-RAG: uses agents} [5]");
+  it("marks titles inside lists, also when only the points below cite a paper", () => {
+    const [list]: any = review(parse("- **HAT-RAG:** uses agents [5]\n- **Judges**\n  - **Panels:** agree [3]"));
+    expect(list.items.map((item: any) => flat(item[0].inline))).toEqual(["{5:HAT-RAG:} uses agents [5]", "{3:Judges}"]);
+    expect(flat(list.items[1][1].items[0][0].inline)).toBe("{3:Panels:} agree [3]");
   });
 });
