@@ -1,60 +1,25 @@
-// Turns an answer into a short review: an abstract, numbered sections, and the words that each citation covers.
+// Turns an answer into a short review: an abstract, numbered sections, and highlighted titles.
 
-/** A full stop after "al", as in "Castle et al. (2026)", ends no sentence. */
-const ENDS = /(?<!\bal)[.!?]\s+$/;
+/** A bold opening longer than this is a sentence, not a title. */
+const TITLE = 80;
+const words = (nodes) => nodes.map((n) => n.value ?? words(n.inline ?? [])).join("");
 
-/** Marks the words in front of each citation, back to the last sentence or citation, as { type: "claim" }.
- *  A run such as [1][2] takes the colour of its first paper. */
-export function claims(inline) {
-  const out = [];
-  let open = []; // the words since the last sentence ended or the last citation
-  const close = () => {
-    out.push(...open);
-    open = [];
-  };
-  for (const node of inline) {
-    if (node.type === "cite") {
-      const words = open;
-      open = [];
-      // Punctuation and spaces at either end stay unmarked.
-      if (words[0]?.type === "text") {
-        const [, before, rest] = words[0].value.match(/^([\s,;:.!?)]*)([^]*)$/);
-        if (before) out.push({ type: "text", value: before });
-        words[0] = { type: "text", value: rest };
-      }
-      let after = "";
-      if (words.at(-1)?.type === "text") {
-        const [, kept, space] = words.at(-1).value.match(/^([^]*?)(\s*)$/);
-        words[words.length - 1] = { type: "text", value: kept };
-        after = space;
-      }
-      const claim = words.filter((n) => n.type !== "text" || n.value);
-      if (claim.length) out.push({ type: "claim", id: node.ids[0], inline: claim });
-      if (after) out.push({ type: "text", value: after });
-      out.push(node);
-      continue;
-    }
-    if (open.length && open.at(-1).type === "text" && ENDS.test(open.at(-1).value)) close();
-    if (node.type === "break") {
-      close();
-      out.push(node);
-      continue;
-    }
-    if (node.type !== "text") {
-      open.push(node);
-      continue;
-    }
-    // Only what follows the last finished sentence can still belong to a citation.
-    const last = [...node.value.matchAll(/(?<!\bal)[.!?]\s+(?=[^\p{Ll}\s])/gu)].at(-1);
-    if (last) {
-      const cut = last.index + last[0].length;
-      close();
-      out.push({ type: "text", value: node.value.slice(0, cut) });
-      open.push({ type: "text", value: node.value.slice(cut) });
-    } else open.push({ ...node });
+/** The first paper that a point cites, in its own words or else in the blocks below them. */
+function firstCited(nodes) {
+  for (const node of nodes) {
+    const id = node.type === "cite" ? node.ids[0] : firstCited(node.inline ?? node.blocks ?? node.items?.flat() ?? []);
+    if (id) return id;
   }
-  close();
-  return out;
+  return null;
+}
+
+/** Marks the bold title that opens a point, such as "LLM-as-a-judge:", as { type: "claim" }, in the colour of
+ *  the first paper that the point cites. The rest of the point stays plain. */
+export function titled(inline, below = []) {
+  const at = inline.findIndex((n) => n.type !== "text" || n.value.trim());
+  const id = firstCited([...inline, ...below]);
+  if (!id || inline[at]?.type !== "strong" || words([inline[at]]).length > TITLE) return inline;
+  return inline.with(at, { type: "claim", id, inline: [inline[at]] });
 }
 
 /** A paragraph in front of other blocks sums the answer up, so it becomes the abstract. The page numbers the
@@ -63,9 +28,10 @@ export function review(blocks) {
   // The largest headings become the sections, whichever level the answer gave them.
   const top = Math.min(...blocks.filter((b) => b.type === "heading").map((b) => b.level));
   const walk = (block) => {
-    if (block.type === "paragraph") return { ...block, inline: claims(block.inline) };
+    if (block.type === "paragraph") return { ...block, inline: titled(block.inline) };
     if (block.type === "quote") return { ...block, blocks: block.blocks.map(walk) };
-    if (block.type === "list") return { ...block, items: block.items.map((item) => item.map(walk)) };
+    if (block.type === "list") return { ...block, items: block.items.map(([first, ...below]) =>
+      (first?.type === "paragraph" ? [{ ...first, inline: titled(first.inline, below) }, ...below.map(walk)] : [first, ...below].filter(Boolean).map(walk))) };
     if (block.type === "heading" && block.inline[0]?.type === "text") {
       const [first, ...rest] = block.inline;
       return { ...block, level: block.level - top + 2, inline: [{ ...first, value: first.value.replace(/^\d{1,2}[.)]?\s+(?=\S)/, "") }, ...rest] };
