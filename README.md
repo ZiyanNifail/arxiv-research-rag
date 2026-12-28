@@ -2,7 +2,7 @@
 
 Ask a research question and get a short, cited answer drawn from recent arXiv abstracts, with a link to every paper it uses.
 
-**Live:** https://paperpilot.ziyannifail1011.workers.dev
+**Live:** https://paperpilot.nifail-rag.workers.dev
 
 Questions to try:
 
